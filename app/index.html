@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Local AI Studio — Ollama + FastAPI</title>
+  <style>
+    :root {
+      --bg-main: #0b0f19;
+      --bg-sidebar: #111827;
+      --bg-card: #1a2234;
+      --bg-input: #141b2d;
+      --border: #263147;
+      --text-primary: #f3f4f6;
+      --text-secondary: #9ca3af;
+      --accent: #6366f1;
+      --accent-hover: #4f46e5;
+      --user-bubble: #4f46e5;
+      --ai-bubble: #1e293b;
+      --danger: #ef4444;
+      --success: #10b981;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    }
+
+    body {
+      background: var(--bg-main);
+      color: var(--text-primary);
+      height: 100vh;
+      display: flex;
+      overflow: hidden;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      width: 300px;
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+    }
+
+    .sidebar-header {
+      padding: 18px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .brand {
+      font-weight: 700;
+      font-size: 16px;
+      letter-spacing: 0.3px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent);
+    }
+
+    .btn-small {
+      background: var(--bg-card);
+      color: var(--text-primary);
+      border: 1px solid var(--border);
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+
+    .btn-small:hover {
+      border-color: var(--accent);
+      background: #232d45;
+    }
+
+    .search-box {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .search-box input {
+      width: 100%;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      color: var(--text-primary);
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      outline: none;
+    }
+
+    .search-box input:focus {
+      border-color: var(--accent);
+    }
+
+    .history-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .history-item {
+      background: var(--bg-card);
+      border: 1px solid transparent;
+      border-radius: 10px;
+      padding: 10px 12px;
+      cursor: pointer;
+      transition: 0.15s;
+      position: relative;
+    }
+
+    .history-item:hover {
+      border-color: var(--accent);
+      background: #202a40;
+    }
+
+    .history-prompt {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      padding-right: 22px;
+    }
+
+    .history-preview {
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-top: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .delete-btn {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      background: transparent;
+      border: none;
+      color: var(--text-secondary);
+      cursor: pointer;
+      font-size: 14px;
+      padding: 2px 5px;
+      border-radius: 4px;
+      opacity: 0.6;
+    }
+
+    .delete-btn:hover {
+      color: var(--danger);
+      opacity: 1;
+      background: rgba(239, 68, 68, 0.12);
+    }
+
+    .empty-state {
+      text-align: center;
+      color: var(--text-secondary);
+      font-size: 13px;
+      margin-top: 30px;
+      padding: 0 12px;
+    }
+
+    /* Main Chat Area */
+    .main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+
+    .topbar {
+      height: 60px;
+      padding: 0 24px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(11, 15, 25, 0.85);
+      backdrop-filter: blur(8px);
+    }
+
+    .status-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      background: var(--bg-card);
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #f59e0b;
+    }
+
+    .status-dot.online { background: var(--success); }
+    .status-dot.offline { background: var(--danger); }
+
+    .chat-container {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .welcome-box {
+      margin: auto;
+      text-align: center;
+      max-width: 460px;
+      color: var(--text-secondary);
+    }
+
+    .welcome-box h1 {
+      color: var(--text-primary);
+      font-size: 24px;
+      margin-bottom: 10px;
+    }
+
+    .welcome-box p {
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    .message-row {
+      display: flex;
+      flex-direction: column;
+      max-width: 78%;
+    }
+
+    .message-row.user {
+      align-self: flex-end;
+      align-items: flex-end;
+    }
+
+    .message-row.ai {
+      align-self: flex-start;
+      align-items: flex-start;
+    }
+
+    .message-label {
+      font-size: 11px;
+      color: var(--text-secondary);
+      margin-bottom: 4px;
+      padding: 0 4px;
+    }
+
+    .bubble {
+      padding: 12px 16px;
+      border-radius: 14px;
+      font-size: 14px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+    }
+
+    .user .bubble {
+      background: var(--user-bubble);
+      color: #ffffff;
+      border-bottom-right-radius: 4px;
+    }
+
+    .ai .bubble {
+      background: var(--ai-bubble);
+      color: var(--text-primary);
+      border: 1px solid var(--border);
+      border-bottom-left-radius: 4px;
+    }
+
+    .bubble-actions {
+      margin-top: 6px;
+      display: flex;
+      gap: 8px;
+    }
+
+    .copy-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-secondary);
+      font-size: 11px;
+      cursor: pointer;
+    }
+
+    .copy-btn:hover {
+      color: var(--text-primary);
+    }
+
+    /* Input Bar */
+    .input-area {
+      padding: 16px 24px 20px;
+      border-top: 1px solid var(--border);
+      background: var(--bg-main);
+    }
+
+    .input-wrapper {
+      max-width: 860px;
+      margin: 0 auto;
+      display: flex;
+      gap: 10px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 8px 10px;
+      align-items: flex-end;
+    }
+
+    .input-wrapper:focus-within {
+      border-color: var(--accent);
+    }
+
+    textarea {
+      flex: 1;
+      background: transparent;
+      border: none;
+      color: var(--text-primary);
+      font-size: 14px;
+      resize: none;
+      outline: none;
+      max-height: 140px;
+      padding: 8px;
+      line-height: 1.5;
+    }
+
+    .send-btn {
+      background: var(--accent);
+      color: white;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 18px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+
+    .send-btn:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    .send-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    /* Typing Indicator */
+    .typing {
+      display: inline-flex;
+      gap: 4px;
+      align-items: center;
+      padding: 4px 0;
+    }
+
+    .typing span {
+      width: 6px;
+      height: 6px;
+      background: var(--text-secondary);
+      border-radius: 50%;
+      animation: bounce 1.2s infinite ease-in-out;
+    }
+
+    .typing span:nth-child(2) { animation-delay: 0.2s; }
+    .typing span:nth-child(3) { animation-delay: 0.4s; }
+
+    @keyframes bounce {
+      0%, 80%, 100% { transform: scale(0.7); opacity: 0.4; }
+      40% { transform: scale(1.1); opacity: 1; }
+    }
+
+    @media (max-width: 768px) {
+      .sidebar { display: none; }
+      .message-row { max-width: 92%; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Left Sidebar: SQLite History -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        Local AI
+      </div>
+      <button class="btn-small" id="refreshBtn" title="Reload History">↻ Refresh</button>
+    </div>
+
+    <div class="search-box">
+      <input type="text" id="searchInput" placeholder="Search saved history..." />
+    </div>
+
+    <div class="history-list" id="historyList">
+      <div class="empty-state">Loading history...</div>
+    </div>
+  </aside>
+
+  <!-- Main Chat Panel -->
+  <main class="main">
+    <header class="topbar">
+      <div style="font-weight: 600; font-size: 15px;">Ollama + FastAPI Workspace</div>
+      <div class="status-pill">
+        <span class="status-dot" id="statusDot"></span>
+        <span id="statusText">Checking backend...</span>
+      </div>
+    </header>
+
+    <section class="chat-container" id="chatContainer">
+      <div class="welcome-box" id="welcomeBox">
+        <h1>Local AI Ready</h1>
+        <p>Type a prompt below to talk to your local Ollama model. Every prompt and reply is saved automatically in your SQLite database.</p>
+      </div>
+    </section>
+
+    <footer class="input-area">
+      <div class="input-wrapper">
+        <textarea id="promptInput" rows="1" placeholder="Ask your local AI anything... (Enter to send, Shift+Enter for new line)"></textarea>
+        <button class="send-btn" id="sendBtn">Send</button>
+      </div>
+    </footer>
+  </main>
+
+  <script>
+    // ==========================================
+    // CONFIG — Match these with your FastAPI routes
+    // ==========================================
+    const CONFIG = {
+      BASE_URL: "http://127.0.0.1:8000",
+      ASK_ENDPOINT: "/ai/ask",       // POST
+      HISTORY_ENDPOINT: "/history",  // GET & DELETE /{id}
+    };
+
+    const chatContainer = document.getElementById("chatContainer");
+    const welcomeBox = document.getElementById("welcomeBox");
+    const promptInput = document.getElementById("promptInput");
+    const sendBtn = document.getElementById("sendBtn");
+    const historyList = document.getElementById("historyList");
+    const refreshBtn = document.getElementById("refreshBtn");
+    const searchInput = document.getElementById("searchInput");
+    const statusDot = document.getElementById("statusDot");
+    const statusText = document.getElementById("statusText");
+
+    let allHistory = [];
+
+    // Smart extractor so minor backend key differences won't break the UI
+    function extractPrompt(item) {
+      return item.prompt || item.question || item.user_prompt || item.input || "Untitled Prompt";
+    }
+
+    function extractReply(data) {
+      if (typeof data === "string") return data;
+      return data.response || data.reply || data.answer || data.output || data.ai_response || JSON.stringify(data, null, 2);
+    }
+
+    function addMessage(sender, text, isLoading = false) {
+      if (welcomeBox) welcomeBox.style.display = "none";
+
+      const row = document.createElement("div");
+      row.className = `message-row ${sender}`;
+
+      const label = document.createElement("div");
+      label.className = "message-label";
+      label.textContent = sender === "user" ? "You" : "Local AI";
+
+      const bubble = document.createElement("div");
+      bubble.className = "bubble";
+
+      if (isLoading) {
+        bubble.innerHTML = `<div class="typing"><span></span><span></span><span></span></div>`;
+      } else {
+        bubble.textContent = text;
+      }
+
+      row.appendChild(label);
+      row.appendChild(bubble);
+
+      if (sender === "ai" && !isLoading) {
+        const actions = document.createElement("div");
+        actions.className = "bubble-actions";
+        const copyBtn = document.createElement("button");
+        copyBtn.className = "copy-btn";
+        copyBtn.textContent = "Copy";
+        copyBtn.onclick = () => {
+          navigator.clipboard.writeText(text);
+          copyBtn.textContent = "Copied!";
+          setTimeout(() => (copyBtn.textContent = "Copy"), 1500);
+        };
+        actions.appendChild(copyBtn);
+        row.appendChild(actions);
+      }
+
+      chatContainer.appendChild(row);
+      chatContainer.scrollTop = chatContainer.scrollHeight;
+      return row;
+    }
+
+    // 1. Load Saved History (GET /history)
+    async function loadHistory() {
+      try {
+        const res = await fetch(`${CONFIG.BASE_URL}${CONFIG.HISTORY_ENDPOINT}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+        const data = await res.json();
+        allHistory = Array.isArray(data) ? data : (data.history || data.data || data.items || []);
+
+        statusDot.className = "status-dot online";
+        statusText.textContent = "FastAPI Connected";
+        renderHistory(allHistory);
+      } catch (err) {
+        statusDot.className = "status-dot offline";
+        statusText.textContent = "Backend Offline / CORS Blocked";
+        historyList.innerHTML = `<div class="empty-state">Could not connect to ${CONFIG.BASE_URL}.<br><br>Make sure FastAPI is running and CORS is enabled.</div>`;
+      }
+    }
+
+    function renderHistory(items) {
+      historyList.innerHTML = "";
+      if (!items.length) {
+        historyList.innerHTML = `<div class="empty-state">No saved chats yet. Ask your first question!</div>`;
+        return;
+      }
+
+      // Show newest first
+      [...items].reverse().forEach((item) => {
+        const promptText = extractPrompt(item);
+        const replyText = extractReply(item);
+
+        const card = document.createElement("div");
+        card.className = "history-item";
+
+        const pDiv = document.createElement("div");
+        pDiv.className = "history-prompt";
+        pDiv.textContent = promptText;
+
+        const rDiv = document.createElement("div");
+        rDiv.className = "history-preview";
+        rDiv.textContent = replyText;
+
+        card.appendChild(pDiv);
+        card.appendChild(rDiv);
+
+        // Click to view saved conversation
+        card.onclick = () => {
+          chatContainer.innerHTML = "";
+          addMessage("user", promptText);
+          addMessage("ai", replyText);
+        };
+
+        // Optional delete button if item has an id
+        if (item.id !== undefined) {
+          const delBtn = document.createElement("button");
+          delBtn.className = "delete-btn";
+          delBtn.textContent = "✕";
+          delBtn.title = "Delete chat";
+          delBtn.onclick = async (e) => {
+            e.stopPropagation();
+            await deleteHistoryItem(item.id);
+          };
+          card.appendChild(delBtn);
+        }
+
+        historyList.appendChild(card);
+      });
+    }
+
+    // 2. Send Prompt (POST /ai/ask)
+    async function sendPrompt() {
+      const prompt = promptInput.value.trim();
+      if (!prompt) return;
+
+      promptInput.value = "";
+      promptInput.style.height = "auto";
+      sendBtn.disabled = true;
+
+      addMessage("user", prompt);
+      const loadingRow = addMessage("ai", "", true);
+
+      try {
+        const res = await fetch(`${CONFIG.BASE_URL}${CONFIG.ASK_ENDPOINT}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt })
+        });
+
+        if (!res.ok) {
+          const errText = await res.text();
+          throw new Error(`HTTP ${res.status}: ${errText}`);
+        }
+
+        const data = await res.json();
+        const reply = extractReply(data);
+
+        loadingRow.remove();
+        addMessage("ai", reply);
+        loadHistory(); // Refresh sidebar with newly saved SQLite entry
+      } catch (err) {
+        loadingRow.remove();
+        addMessage("ai", `Error: ${err.message}`);
+      } finally {
+        sendBtn.disabled = false;
+        promptInput.focus();
+      }
+    }
+
+    // 3. Delete History Item (DELETE /history/{id})
+    async function deleteHistoryItem(id) {
+      try {
+        const res = await fetch(`${CONFIG.BASE_URL}${CONFIG.HISTORY_ENDPOINT}/${id}`, {
+          method: "DELETE"
+        });
+        if (res.ok) loadHistory();
+      } catch (err) {
+        console.error("Delete failed:", err);
+      }
+    }
+
+    // Search filter
+    searchInput.addEventListener("input", (e) => {
+      const q = e.target.value.toLowerCase();
+      const filtered = allHistory.filter((item) =>
+        extractPrompt(item).toLowerCase().includes(q) ||
+        extractReply(item).toLowerCase().includes(q)
+      );
+      renderHistory(filtered);
+    });
+
+    // Auto-resize textarea & Enter to send
+    promptInput.addEventListener("input", () => {
+      promptInput.style.height = "auto";
+      promptInput.style.height = promptInput.scrollHeight + "px";
+    });
+
+    promptInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        sendPrompt();
+      }
+    });
+
+    sendBtn.addEventListener("click", sendPrompt);
+    refreshBtn.addEventListener("click", loadHistory);
+
+    // Initial load
+    loadHistory();
+  </script>
+</body>
+</html>
